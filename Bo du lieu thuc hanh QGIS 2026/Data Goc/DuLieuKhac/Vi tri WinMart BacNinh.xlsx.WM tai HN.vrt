@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<OGRVRTDataSource>
+    <OGRVRTLayer name="Vi tri WinMart BacNinh-WM tai HN">
+        <SrcDataSource relativeToVRT="1">Vi tri WinMart BacNinh.xlsx</SrcDataSource>
+        <!--Header=False-->
+        <SrcLayer>WM tai HN</SrcLayer>
+        <Field name="STT" src="STT" type="String"/>
+        <Field name="TenCuaHang" src="TenCuaHang" type="String"/>
+        <Field name="PhanLoai" src="PhanLoai" type="String"/>
+        <Field name="PLQuyMo" src="PLQuyMo" type="String"/>
+        <Field name="PLDiaDiem" src="PLDiaDiem" type="String"/>
+        <Field name="PXa2025" src="PXa2025" type="String"/>
+        <Field name="DiaChi" src="DiaChi" type="String"/>
+        <GeometryType>wkbPoint</GeometryType>
+        <LayerSRS>EPSG:4326</LayerSRS>
+        <GeometryField encoding="PointFromColumns" x="ToaDoX" y="ToaDoY"/>
+    </OGRVRTLayer>
+</OGRVRTDataSource>

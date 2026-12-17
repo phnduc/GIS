@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<OGRVRTDataSource>
+    <OGRVRTLayer name="Dân số phường xã Bắc Ninh 2025-Sheet1">
+        <SrcDataSource relativeToVRT="1">Dân số phường xã Bắc Ninh 2025.xlsx</SrcDataSource>
+        <!--Header=False-->
+        <SrcLayer>Sheet1</SrcLayer>
+        <Field name="STT" src="STT" type="Integer"/>
+        <Field name="Tên Phường/Xã" src="Tên Phường/Xã" type="String"/>
+        <Field name="Mã HC" src="Mã HC" type="String"/>
+        <Field name="Dân số (người)" src="Dân số (người)" type="Integer"/>
+        <Field name="Diện tích (km2)" src="Diện tích (km2)" type="Real"/>
+    </OGRVRTLayer>
+</OGRVRTDataSource>

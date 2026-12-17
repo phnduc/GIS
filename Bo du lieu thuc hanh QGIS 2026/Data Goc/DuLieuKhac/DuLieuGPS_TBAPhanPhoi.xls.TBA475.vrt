@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<OGRVRTDataSource>
+    <OGRVRTLayer name="DuLieuGPS_TBAPhanPhoi-TBA475">
+        <SrcDataSource relativeToVRT="1">DuLieuGPS_TBAPhanPhoi.xls</SrcDataSource>
+        <!--Header=False-->
+        <SrcLayer>TBA475</SrcLayer>
+        <Field name="TENDOITUONG" src="TENDOITUONG" type="String"/>
+        <Field name="MATRAM" src="MATRAM" type="String"/>
+        <Field name="DONVIQUANLY" src="DONVIQUANLY" type="String"/>
+        <Field name="CAPDIENAP" src="CAPDIENAP" type="String"/>
+        <Field name="SOHIEU" src="SOHIEU" type="String"/>
+        <Field name="LOCAPDIEN" src="LOCAPDIEN" type="String"/>
+        <Field name="KIEUTRAM" src="KIEUTRAM" type="String"/>
+        <Field name="SOLUONGMBA" src="SOLUONGMBA" type="Real"/>
+        <Field name="TAISAN" src="TAISAN" type="String"/>
+        <Field name="DIACHI" src="DIACHI" type="String"/>
+        <Field name="NAMXAYDUNG" src="NAMXAYDUNG" type="Real"/>
+        <GeometryType>wkbPoint</GeometryType>
+        <LayerSRS>EPSG:32648</LayerSRS>
+        <GeometryField encoding="PointFromColumns" x="xDAIDIEN" y="yDAIDIEN"/>
+    </OGRVRTLayer>
+</OGRVRTDataSource>

@@ -51,9 +51,40 @@ class SpatialBufferQueryPlugin:
             self.iface.removePluginVectorMenu("Spatial Buffer Query Pro", self.action)
             self.iface.removeVectorToolBarIcon(self.action)
 
+    def _safe_layer_id(self, layer):
+        if layer is None:
+            return None
+        try:
+            return layer.id()
+        except RuntimeError:
+            return None
+
     def _remove_layer(self, layer):
-        if layer and layer.id() in QgsProject.instance().mapLayers():
-            QgsProject.instance().removeMapLayer(layer.id())
+        lid = self._safe_layer_id(layer)
+        if lid and lid in QgsProject.instance().mapLayers():
+            QgsProject.instance().removeMapLayer(lid)
+
+    def _add_layer_on_top(self, layer):
+        """Thêm lớp vào vị trí trên cùng của Layer Tree (ngoài mọi nhóm đang tắt) để luôn hiển thị rõ."""
+        project = QgsProject.instance()
+        project.addMapLayer(layer, False)
+        root = project.layerTreeRoot()
+        node = root.insertLayer(0, layer)
+        if node is not None:
+            node.setItemVisibilityChecked(True)
+        if root.hasCustomLayerOrder():
+            order = [l for l in root.customLayerOrder() if l.id() != layer.id()]
+            order.insert(0, layer)
+            root.setCustomLayerOrder(order)
+
+    def _current_layer(self):
+        if not hasattr(self, "cb_layers"):
+            return None
+        data = self.cb_layers.currentData()
+        if isinstance(data, str):
+            return QgsProject.instance().mapLayer(data)
+        lid = self._safe_layer_id(data)
+        return QgsProject.instance().mapLayer(lid) if lid else None
 
     def clear_results(self):
         """Xóa vùng đệm Buffer và lớp tô sáng điểm vàng, trả bản đồ về trạng thái ban đầu."""
@@ -62,7 +93,7 @@ class SpatialBufferQueryPlugin:
         self._remove_layer(self.highlight_layer)
         self.highlight_layer = None
 
-        layer = self.cb_layers.currentData() if hasattr(self, "cb_layers") else None
+        layer = self._current_layer()
         if layer and layer.isValid():
             layer.removeSelection()
 
@@ -85,7 +116,7 @@ class SpatialBufferQueryPlugin:
             self.spin_radius = QDoubleSpinBox()
             self.spin_radius.setRange(0.01, 1000000)
             self.spin_radius.setDecimals(2)
-            self.spin_radius.setValue(600)
+            self.spin_radius.setValue(2000)
             self.spin_radius.setSuffix(" m")
             layout.addWidget(self.spin_radius)
 
@@ -145,16 +176,50 @@ class SpatialBufferQueryPlugin:
         self.dlg.activateWindow()
 
     def refresh_layers(self):
+        prev_layer = self._current_layer()
+        prev_id = self._safe_layer_id(prev_layer)
+        skip_ids = {
+            lid for lid in (
+                self._safe_layer_id(self.buffer_layer),
+                self._safe_layer_id(self.highlight_layer),
+            )
+            if lid is not None
+        }
+
         self.cb_layers.clear()
-        for layer in QgsProject.instance().mapLayers().values():
+        project = QgsProject.instance()
+        root = project.layerTreeRoot()
+        checked_ids = {l.id() for l in root.checkedLayers()}
+
+        candidates = []
+        for layer in project.mapLayers().values():
             if isinstance(layer, QgsVectorLayer) and layer.isValid():
+                if layer.id() in skip_ids:
+                    continue
                 if layer.geometryType() != QgsWkbTypes.NullGeometry:
-                    geom_tag = {
-                        QgsWkbTypes.PointGeometry: "Điểm",
-                        QgsWkbTypes.LineGeometry: "Đường",
-                        QgsWkbTypes.PolygonGeometry: "Vùng"
-                    }.get(layer.geometryType(), "Vector")
-                    self.cb_layers.addItem(f"{layer.name()}  [{geom_tag}]", layer)
+                    is_visible = layer.id() in checked_ids
+                    candidates.append((0 if is_visible else 1, layer.name().lower(), layer))
+
+        candidates.sort(key=lambda x: (x[0], x[1]))
+
+        preferred_idx = -1
+        prev_idx = -1
+        for idx, (_, lname, layer) in enumerate(candidates):
+            geom_tag = {
+                QgsWkbTypes.PointGeometry: "Điểm",
+                QgsWkbTypes.LineGeometry: "Đường",
+                QgsWkbTypes.PolygonGeometry: "Vùng"
+            }.get(layer.geometryType(), "Vector")
+            self.cb_layers.addItem(f"{layer.name()}  [{geom_tag}]", layer.id())
+            if prev_id and layer.id() == prev_id:
+                prev_idx = idx
+            if preferred_idx == -1 and ("cột điện trung thế" in lname or "cotdien" in lname):
+                preferred_idx = idx
+
+        if prev_idx >= 0:
+            self.cb_layers.setCurrentIndex(prev_idx)
+        elif preferred_idx >= 0:
+            self.cb_layers.setCurrentIndex(preferred_idx)
 
     def select_point(self):
         self.dlg.hide()
@@ -294,8 +359,9 @@ class SpatialBufferQueryPlugin:
 
     def execute(self):
         try:
-            layer = self.cb_layers.currentData()
+            layer = self._current_layer()
             if not layer or not layer.isValid():
+                self.refresh_layers()
                 QMessageBox.warning(self.dlg, "Thiếu dữ liệu", "Vui lòng chọn một lớp Vector hợp lệ từ danh sách.")
                 return
 
@@ -338,6 +404,7 @@ class SpatialBufferQueryPlugin:
 
             # Vẽ lớp hiển thị vùng đệm hình tròn
             self._remove_layer(self.buffer_layer)
+            self.buffer_layer = None
             authid = layer_crs.authid() if layer_crs.isValid() and layer_crs.authid() else "EPSG:4326"
             self.buffer_layer = QgsVectorLayer(
                 f"Polygon?crs={authid}",
@@ -353,14 +420,14 @@ class SpatialBufferQueryPlugin:
             self.buffer_layer.updateExtents()
 
             symbol = QgsFillSymbol.createSimple({
-                "color": "244,67,54,35",
-                "outline_color": "211,47,47,230",
-                "outline_width": "0.75",
+                "color": "244,67,54,45",
+                "outline_color": "211,47,47,245",
+                "outline_width": "0.9",
                 "outline_width_unit": "MM",
                 "outline_style": "dash"
             })
             self.buffer_layer.renderer().setSymbol(symbol)
-            QgsProject.instance().addMapLayer(self.buffer_layer)
+            self._add_layer_on_top(self.buffer_layer)
 
             # Thực hiện truy vấn không gian
             matched = []
@@ -381,6 +448,7 @@ class SpatialBufferQueryPlugin:
 
             # Xóa lớp highlight cũ nếu có
             self._remove_layer(self.highlight_layer)
+            self.highlight_layer = None
 
             # Hiển thị các đối tượng được tìm thấy trong vùng đệm:
             # - Điểm (Cột điện) -> CHẤM VÀNG rực rỡ
@@ -388,10 +456,11 @@ class SpatialBufferQueryPlugin:
             # - Vùng (Lô đất / Công trình) -> Vùng phủ vàng
             if matched:
                 geom_type = layer.geometryType()
+                wkb_type_name = QgsWkbTypes.displayString(layer.wkbType())
                 if geom_type == QgsWkbTypes.PointGeometry:
                     self.highlight_layer = QgsVectorLayer(
-                        f"Point?crs={authid}",
-                        f"🟡 Cột điện trong vùng Buffer ({len(matched)})",
+                        f"{wkb_type_name}?crs={authid}",
+                        f"🟡 {layer.name()} trong vùng Buffer ({len(matched)})",
                         "memory"
                     )
                     prov = self.highlight_layer.dataProvider()
@@ -417,18 +486,23 @@ class SpatialBufferQueryPlugin:
                         "size_unit": "MM"
                     })
                     self.highlight_layer.renderer().setSymbol(sym_hl)
-                    QgsProject.instance().addMapLayer(self.highlight_layer)
+                    self._add_layer_on_top(self.highlight_layer)
 
                 elif geom_type == QgsWkbTypes.LineGeometry:
                     self.highlight_layer = QgsVectorLayer(
-                        f"LineString?crs={authid}",
-                        f"🟡 Tuyến trong vùng Buffer ({len(matched)})",
+                        f"{wkb_type_name}?crs={authid}",
+                        f"🟡 {layer.name()} trong vùng Buffer ({len(matched)})",
                         "memory"
                     )
                     prov = self.highlight_layer.dataProvider()
                     prov.addAttributes(layer.fields())
                     self.highlight_layer.updateFields()
-                    new_feats = [QgsFeature(f) for f in matched]
+                    new_feats = []
+                    for feat in matched:
+                        f = QgsFeature(self.highlight_layer.fields())
+                        f.setGeometry(feat.geometry())
+                        f.setAttributes(feat.attributes())
+                        new_feats.append(f)
                     prov.addFeatures(new_feats)
                     self.highlight_layer.updateExtents()
 
@@ -438,18 +512,23 @@ class SpatialBufferQueryPlugin:
                         "line_width_unit": "MM"
                     })
                     self.highlight_layer.renderer().setSymbol(sym_hl)
-                    QgsProject.instance().addMapLayer(self.highlight_layer)
+                    self._add_layer_on_top(self.highlight_layer)
 
                 elif geom_type == QgsWkbTypes.PolygonGeometry:
                     self.highlight_layer = QgsVectorLayer(
-                        f"Polygon?crs={authid}",
-                        f"🟡 Lô/Công trình trong vùng Buffer ({len(matched)})",
+                        f"{wkb_type_name}?crs={authid}",
+                        f"🟡 {layer.name()} trong vùng Buffer ({len(matched)})",
                         "memory"
                     )
                     prov = self.highlight_layer.dataProvider()
                     prov.addAttributes(layer.fields())
                     self.highlight_layer.updateFields()
-                    new_feats = [QgsFeature(f) for f in matched]
+                    new_feats = []
+                    for feat in matched:
+                        f = QgsFeature(self.highlight_layer.fields())
+                        f.setGeometry(feat.geometry())
+                        f.setAttributes(feat.attributes())
+                        new_feats.append(f)
                     prov.addFeatures(new_feats)
                     self.highlight_layer.updateExtents()
 
@@ -460,12 +539,24 @@ class SpatialBufferQueryPlugin:
                         "outline_width_unit": "MM"
                     })
                     self.highlight_layer.renderer().setSymbol(sym_hl)
-                    QgsProject.instance().addMapLayer(self.highlight_layer)
+                    self._add_layer_on_top(self.highlight_layer)
 
             # Đồng thời tô sáng (select) lớp gốc
             layer.removeSelection()
             layer.selectByIds(matched_ids)
-            self.iface.mapCanvas().refresh()
+
+            # Tự động zoom nhẹ tới vùng Buffer nếu vòng tròn quá nhỏ so với khung nhìn hiện tại
+            canvas = self.iface.mapCanvas()
+            buf_extent_canvas = buffer_for_display.boundingBox()
+            if layer_crs != canvas_crs:
+                buf_extent_canvas = QgsCoordinateTransform(layer_crs, canvas_crs, project).transformBoundingBox(buf_extent_canvas)
+            cur_ext = canvas.extent()
+            if cur_ext.isEmpty() or buf_extent_canvas.width() < cur_ext.width() * 0.12 or not cur_ext.intersects(buf_extent_canvas):
+                zoom_rect = buf_extent_canvas
+                zoom_rect.scale(2.8)
+                canvas.setExtent(zoom_rect)
+
+            canvas.refresh()
 
             # Xuất file kết quả nếu người dùng nhập đường dẫn
             output_path = self.path_edit.text().strip()
